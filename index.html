@@ -236,7 +236,7 @@ tbody tr:hover{background:#fafbff;}
 .toast.show{transform:none;opacity:1;}
 .tdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
 
-.rh{display:none!important;}
+.rh.vhide{display:none!important;}
 
 @media(max-width:860px){
   .layout{grid-template-columns:1fr;}
@@ -428,7 +428,7 @@ Sekian, terima kasih.
 
 Guru Besar / Pengetua</textarea>
     </div>
-    <div class="mfoot"><button class="btn btn-o" onclick="cm('tmMod')">Batal</button><button class="btn btn-p" onclick="cm('tmMod')">Simpan</button></div>
+    <div class="mfoot"><button class="btn btn-o" onclick="cm('tmMod')">Batal</button><button class="btn btn-p" onclick="saveTmpl()">Simpan</button></div>
   </div>
 </div>
 
@@ -609,12 +609,13 @@ async function doLogin(){
   }catch(e){ errEl.textContent='Ralat sambungan.'; errEl.style.display="block"; }
 }
 function applyRole(){
+  loadTmpl()
   let r=curUser.role
   document.getElementById("tuNm").textContent=curUser.fullname||curUser.username
   document.getElementById("tuRl").textContent=r==="admin"?"Admin":r==="guru"?"Guru":"Tontonan"
   document.getElementById("btnAdm").style.display=r==="admin"?"":"none"
   let isV=r==="view"
-  document.querySelectorAll(".rh").forEach(el=>el.style.setProperty("display",isV?"none":"","important"))
+  document.querySelectorAll(".rh").forEach(el=>el.classList.toggle("vhide",isV))
   document.getElementById("thDel").style.display=isV?"none":""
   if(r==="admin"){showPage("adminPage");rnAdmin()}
   else{showPage("appPage");initApp()}
@@ -866,11 +867,14 @@ function getPDF(){
   toast("jsPDF belum siap, cuba semula",false);return null
 }
 
+function tmplKey(){return "at_tmpl_"+(typeof KOD_SEKOLAH!=="undefined"?KOD_SEKOLAH:"")}
+function saveTmpl(){try{localStorage.setItem(tmplKey(),document.getElementById("tmpl").value)}catch(e){}cm("tmMod");toast("Templat surat disimpan")}
+function loadTmpl(){try{let v=localStorage.getItem(tmplKey());if(v)document.getElementById("tmpl").value=v}catch(e){}}
 function mkSuratPage(doc,g,addPg){
   if(addPg)doc.addPage()
   let tmpl=document.getElementById("tmpl").value
   let senarai=g.tugas.map((t,i)=>`${i+1}. ${t.jawatan}\n   Peranan: ${t.peranan}   |   Markah: ${t.markah}`).join("\n\n")
-  let content=tmpl.replace("{NAMA}",g.nama.toUpperCase()).replace("{SENARAI_TUGAS}",senarai)
+  let content=tmpl.split("{NAMA}").join(g.nama.toUpperCase()).split("{SENARAI_TUGAS}").join(senarai)
   let td=new Date().toLocaleDateString("ms-MY",{day:"2-digit",month:"long",year:"numeric"})
   // Header
   doc.setFillColor(26,86,219);doc.rect(0,0,210,30,"F")
