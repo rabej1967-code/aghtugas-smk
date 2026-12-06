@@ -216,14 +216,15 @@ tbody tr:hover{background:#fafbff;}
 /* MODAL */
 .mbak{position:fixed;inset:0;background:rgba(0,0,0,.44);z-index:500;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:.2s;}
 .mbak.open{opacity:1;pointer-events:all;}
-.modal{background:var(--surface);border-radius:var(--radius-lg);width:450px;max-width:95vw;box-shadow:0 24px 60px rgba(0,0,0,.22);transform:translateY(14px) scale(.98);transition:.2s;}
+.modal{background:var(--surface);border-radius:var(--radius-lg);width:450px;max-width:95vw;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.22);transform:translateY(14px) scale(.98);transition:.2s;}
 .mbak.open .modal{transform:none;}
 .modal.sm{width:360px;}
 .mhead{padding:15px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
 .mhead h3{font-size:13.5px;font-weight:700;}
 .mclose{background:none;border:none;cursor:pointer;color:var(--text3);font-size:17px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;}
 .mclose:hover{background:var(--surface2);}
-.mbody{padding:18px;}
+.mbody{padding:18px;overflow-y:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain;}
+.mhead,.mfoot{flex:none;}
 .mfoot{padding:13px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:7px;}
 
 /* CONFIRM */
@@ -347,6 +348,7 @@ tbody tr:hover{background:#fafbff;}
       <button class="tbtn" onclick="exportLaporan()">📊 Laporan PDF</button>
       <label class="tbtn rh" style="cursor:pointer;">⬆ Import Excel<input type="file" id="impXL" style="display:none" accept=".xlsx,.xls"></label>
       <button class="tbtn accent rh" onclick="om('tmMod')">✎ Templat</button>
+      <button class="tbtn accent rh" onclick="openMarkah()">⚙ Markah</button>
       <button class="tbtn accent" id="btnAdm" style="display:none;" onclick="goAdmin()">⚙ Admin</button>
       <div class="tuser"><div><div class="tuser-nm" id="tuNm">—</div><div class="tuser-rl" id="tuRl">—</div></div></div>
       <button class="tbtn-out" onclick="logout()">Keluar</button>
@@ -429,6 +431,21 @@ Sekian, terima kasih.
 Guru Besar / Pengetua</textarea>
     </div>
     <div class="mfoot"><button class="btn btn-o" onclick="cm('tmMod')">Batal</button><button class="btn btn-p" onclick="saveTmpl()">Simpan</button></div>
+  </div>
+</div>
+
+<div class="mbak" id="pmMod">
+  <div class="modal">
+    <div class="mhead"><h3>⚙ Tetapan Markah Jawatan</h3><button class="mclose" onclick="cm('pmMod')">✕</button></div>
+    <div class="mbody">
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 11px;font-size:11px;color:#1e40af;margin-bottom:11px;">Tetapkan <b>markah lalai</b> setiap peranan sekali sahaja &mdash; ia terpakai untuk semua jawatan dan diisi automatik semasa mengagih tugas. Guna <b>Pengecualian</b> hanya jika sesuatu jawatan berbeza. Perubahan tidak mengubah tugas yang sudah diagih; markah tugas boleh diedit secara individu.</div>
+      <div id="pmBody"></div>
+    </div>
+    <div class="mfoot">
+      <button class="btn btn-o" onclick="resetMarkah()">↺ Reset ke Lalai</button>
+      <button class="btn btn-o" onclick="cm('pmMod')">Batal</button>
+      <button class="btn btn-p" onclick="saveMarkah()">Simpan</button>
+    </div>
   </div>
 </div>
 
@@ -528,6 +545,7 @@ async function atLoadSchoolData(){
       }
     }
   }catch(e){ AT_DATA.guru=[]; AT_DATA.log=[]; }
+  await atLoadSettingsSMK();
   guru = AT_DATA.guru;
 }
 
@@ -743,6 +761,98 @@ function loadP(){
   let b=document.getElementById("bsel").value,j=document.getElementById("jsel").value,h="<option value=''>— Pilih Peranan —</option>"
   if(STR[b]&&STR[b][j])Object.keys(STR[b][j]).forEach(p=>h+=`<option value="${p}">${p}</option>`)
   document.getElementById("psel").innerHTML=h;autoM()
+}
+/* ===== MARKAH v2: jadual peranan (semua jawatan) + pengecualian jawatan ===== */
+(function(){Object.keys(STR).forEach(b=>Object.keys(STR[b]).forEach(j=>{STR[b][j]=Object.assign({},STR[b][j])}))})();
+var MK_ROLES_DEF=null; // markah lalai asal mengikut peranan
+function mkDefRoles(){
+  if(MK_ROLES_DEF)return MK_ROLES_DEF;
+  let b=Object.keys(STR)[0],j=Object.keys(STR[b])[0];
+  MK_ROLES_DEF=JSON.parse(JSON.stringify(STR[b][j]));return MK_ROLES_DEF;
+}
+function mkNorm(c){
+  let d=mkDefRoles(),o={roles:{},jawatan:{}};
+  Object.keys(d).forEach(p=>{let v=c&&c.roles&&c.roles[p];o.roles[p]=(v===undefined||v===null||isNaN(v))?d[p]:parseInt(v)||0});
+  if(c&&c.jawatan)Object.keys(c.jawatan).forEach(j=>{Object.keys(c.jawatan[j]||{}).forEach(p=>{
+    let v=parseInt(c.jawatan[j][p]);if(!isNaN(v)&&v!==o.roles[p]){(o.jawatan[j]=o.jawatan[j]||{})[p]=v}})});
+  return o;
+}
+function mkApply(c){
+  let cfg=mkNorm(c);
+  Object.keys(STR).forEach(b=>Object.keys(STR[b]).forEach(j=>Object.keys(STR[b][j]).forEach(p=>{
+    let ov=cfg.jawatan[j]&&cfg.jawatan[j][p];
+    STR[b][j][p]=ov!==undefined?ov:(cfg.roles[p]!==undefined?cfg.roles[p]:STR[b][j][p]);
+  })));
+  return cfg;
+}
+/* tukar tetapan lama (salinan penuh STR) kepada format baharu supaya tidak hilang */
+function mkFromLegacy(ov){
+  try{
+    let d=mkDefRoles(),cnt={},roles={},jaw={};
+    Object.keys(ov).forEach(b=>Object.keys(ov[b]||{}).forEach(j=>Object.keys(ov[b][j]||{}).forEach(p=>{
+      let v=parseInt(ov[b][j][p]);if(isNaN(v))return;(cnt[p]=cnt[p]||{})[v]=((cnt[p]||{})[v]||0)+1;
+    })));
+    Object.keys(d).forEach(p=>{let best=d[p],n=-1;Object.keys(cnt[p]||{}).forEach(v=>{if(cnt[p][v]>n){n=cnt[p][v];best=parseInt(v)}});roles[p]=best});
+    Object.keys(ov).forEach(b=>Object.keys(ov[b]||{}).forEach(j=>Object.keys(ov[b][j]||{}).forEach(p=>{
+      let v=parseInt(ov[b][j][p]);if(!isNaN(v)&&v!==roles[p])(jaw[j]=jaw[j]||{})[p]=v;
+    })));
+    return {roles:roles,jawatan:jaw};
+  }catch(e){return null}
+}
+var MK_CUR=null, pmWork=null;
+function mkAllJawatan(){let a=[];Object.keys(STR).forEach(b=>Object.keys(STR[b]).forEach(j=>a.push([b,j])));return a}
+function pmRender(){
+  let roles=Object.keys(mkDefRoles()),h=""
+  h+=`<div style="font-size:12px;font-weight:700;color:var(--primary);margin:2px 0 7px;">1. Markah mengikut peranan <span style="font-weight:500;color:var(--text3)">(terpakai untuk SEMUA jawatan)</span></div>`
+  h+=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:7px;">`
+  roles.forEach(p=>{h+=`<div style="display:flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:5px 8px;"><span style="font-size:11px;color:var(--text2);flex:1;">${p}</span><input type="number" min="0" max="100" class="pm-role" data-p="${p}" value="${pmWork.roles[p]}" style="width:54px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;text-align:center;font-family:inherit;"></div>`})
+  h+=`</div>`
+  h+=`<div style="font-size:12px;font-weight:700;color:var(--primary);margin:18px 0 4px;padding-top:12px;border-top:1px solid var(--border);">2. Pengecualian jawatan <span style="font-weight:500;color:var(--text3)">(pilihan)</span></div>`
+  h+=`<div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Guna hanya jika sesuatu jawatan perlu markah berbeza daripada jadual di atas.</div>`
+  let ex=[];Object.keys(pmWork.jawatan).forEach(j=>Object.keys(pmWork.jawatan[j]).forEach(p=>ex.push([j,p,pmWork.jawatan[j][p]])))
+  h+=`<div id="pmEx">`
+  if(!ex.length)h+=`<div style="font-size:11px;color:var(--text3);padding:6px 0;">Tiada pengecualian.</div>`
+  ex.forEach(e=>{h+=`<div style="display:flex;align-items:center;gap:8px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px;margin-bottom:5px;font-size:12px;"><span style="flex:1"><b>${e[0]}</b> — ${e[1]}</span><b>${e[2]}</b><button class="ubtn del" style="padding:2px 8px" onclick="pmDelEx(this.dataset.j,this.dataset.p)" data-j="${e[0]}" data-p="${e[1]}">✕</button></div>`})
+  h+=`</div>`
+  h+=`<div style="display:grid;grid-template-columns:2fr 1.2fr 70px auto;gap:6px;margin-top:8px;align-items:center;">`
+  h+=`<select id="pmJ" class="fc" style="padding:7px 8px;font-size:12px;">`+mkAllJawatan().map(x=>`<option value="${x[1]}">${x[1]}</option>`).join("")+`</select>`
+  h+=`<select id="pmP" class="fc" style="padding:7px 8px;font-size:12px;">`+roles.map(p=>`<option>${p}</option>`).join("")+`</select>`
+  h+=`<input id="pmV" type="number" min="0" max="100" class="fc" style="padding:7px 8px;font-size:12px;" placeholder="Markah">`
+  h+=`<button class="btn btn-p" style="padding:7px 12px" onclick="pmAddEx()">+ Tambah</button></div>`
+  document.getElementById("pmBody").innerHTML=h
+}
+function pmSyncRoles(){document.querySelectorAll(".pm-role").forEach(i=>{pmWork.roles[i.dataset.p]=parseInt(i.value)||0})}
+function pmAddEx(){
+  pmSyncRoles()
+  let j=document.getElementById("pmJ").value,p=document.getElementById("pmP").value,v=parseInt(document.getElementById("pmV").value)
+  if(isNaN(v)||v<0){toast("Masukkan markah",false);return}
+  (pmWork.jawatan[j]=pmWork.jawatan[j]||{})[p]=v;pmRender()
+}
+function pmDelEx(j,p){pmSyncRoles();if(pmWork.jawatan[j]){delete pmWork.jawatan[j][p];if(!Object.keys(pmWork.jawatan[j]).length)delete pmWork.jawatan[j]}pmRender()}
+function openMarkah(){pmWork=JSON.parse(JSON.stringify(mkNorm(MK_CUR)));pmRender();om("pmMod")}
+function saveMarkah(){
+  pmSyncRoles();MK_CUR=mkApply(pmWork);mkPersist(MK_CUR);cm("pmMod");autoM();toast("✓ Markah disimpan. Terpakai pada tugas baharu.")
+}
+function resetMarkah(){
+  pmWork=mkNorm(null);MK_CUR=mkApply(pmWork);mkPersist(null);pmRender();autoM();toast("Markah dikembalikan ke lalai")
+}
+
+function mkPersist(cfg){AT_DATA.mk=cfg;try{localStorage.setItem("at_mk_"+KOD_SEKOLAH,JSON.stringify(cfg))}catch(e){};atSaveSettingsSMK()}
+async function atSaveSettingsSMK(){
+  if(!AT_CU)return;
+  try{
+    let r=await sbFetch('/rest/v1/agihantugas_smk_school_data?kod_sekolah=eq.'+KOD_SEKOLAH,{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({settings:{mk:AT_DATA.mk||null}})})
+    if(!r.ok)toast("Markah disimpan pada peranti ini sahaja. Jalankan SQL lajur settings untuk kongsi dengan guru lain.",false)
+  }catch(e){}
+}
+async function atLoadSettingsSMK(){
+  let m=null
+  try{
+    let r=await sbFetch('/rest/v1/agihantugas_smk_school_data?kod_sekolah=eq.'+KOD_SEKOLAH+'&select=settings',{method:'GET'})
+    if(r.ok){let rows=await r.json();if(rows[0]&&rows[0].settings&&rows[0].settings.mk)m=rows[0].settings.mk}
+  }catch(e){}
+  if(!m){try{m=JSON.parse(localStorage.getItem("at_mk_"+KOD_SEKOLAH))}catch(e){}}
+  AT_DATA.mk=m;MK_CUR=m?mkApply(m):null
 }
 function autoM(){let b=document.getElementById("bsel").value,j=document.getElementById("jsel").value,p=document.getElementById("psel").value;if(STR[b]&&STR[b][j])document.getElementById("mrkh").value=STR[b][j][p]||""}
 function addTugas(){
@@ -970,7 +1080,7 @@ function exportLaporan(){
 function om(id){document.getElementById(id).classList.add("open")}
 function cm(id){document.getElementById(id).classList.remove("open")}
 document.addEventListener("click",e=>{
-  ["tmMod","etMod","cfMod","euMod"].forEach(id=>{let el=document.getElementById(id);if(el&&e.target===el)cm(id)})
+  ["tmMod","etMod","cfMod","euMod","pmMod"].forEach(id=>{let el=document.getElementById(id);if(el&&e.target===el)cm(id)})
 })
 
 /* TOAST */
